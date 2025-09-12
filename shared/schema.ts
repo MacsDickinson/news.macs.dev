@@ -48,7 +48,7 @@ export const sources = pgTable("sources", {
 
 export const userPreferences = pgTable("user_preferences", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").references(() => users.id).notNull(),
+  userId: varchar("user_id").references(() => users.id).notNull().unique(),
   topics: text("topics").array().default([]),
   keywords: text("keywords").array().default([]),
   regions: text("regions").array().default([]),
