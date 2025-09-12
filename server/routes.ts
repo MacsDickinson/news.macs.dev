@@ -247,14 +247,51 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.put('/api/drafts/:draftId', isAuthenticated, async (req: any, res) => {
     try {
+      const userId = req.user.claims.sub;
       const { draftId } = req.params;
       const updates = req.body;
+
+      // Get existing draft to verify ownership
+      const existingDraft = await storage.getDraft(draftId);
+      if (!existingDraft) {
+        return res.status(404).json({ message: "Draft not found" });
+      }
+
+      // Ensure user owns this draft
+      if (existingDraft.userId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
       
       const draft = await storage.updateDraft(draftId, updates);
       res.json(draft);
     } catch (error) {
       console.error("Error updating draft:", error);
       res.status(500).json({ message: "Failed to update draft" });
+    }
+  });
+
+  // DELETE draft
+  app.delete('/api/drafts/:draftId', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { draftId } = req.params;
+
+      // Get existing draft to verify ownership
+      const existingDraft = await storage.getDraft(draftId);
+      if (!existingDraft) {
+        return res.status(404).json({ message: "Draft not found" });
+      }
+
+      // Ensure user owns this draft
+      if (existingDraft.userId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      await storage.deleteDraft(draftId);
+      res.json({ message: "Draft deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting draft:", error);
+      res.status(500).json({ message: "Failed to delete draft" });
     }
   });
 

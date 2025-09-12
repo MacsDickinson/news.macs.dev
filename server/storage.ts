@@ -80,6 +80,7 @@ export interface IStorage {
   getUserDrafts(userId: string): Promise<Draft[]>;
   getDraft(id: string): Promise<Draft | undefined>;
   updateDraft(id: string, updates: Partial<InsertDraft>): Promise<Draft>;
+  deleteDraft(id: string): Promise<void>;
 
   // Roundups
   createRoundup(roundup: InsertRoundup): Promise<Roundup>;
@@ -394,6 +395,10 @@ export class DatabaseStorage implements IStorage {
       .where(eq(drafts.id, id))
       .returning();
     return updatedDraft;
+  }
+
+  async deleteDraft(id: string): Promise<void> {
+    await db.delete(drafts).where(eq(drafts.id, id));
   }
 
   // Roundups
