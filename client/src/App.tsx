@@ -11,6 +11,7 @@ import Home from "@/pages/home";
 import Feed from "@/pages/feed";
 import SavedArticles from "@/pages/saved-articles";
 import Drafts from "@/pages/drafts";
+import Sources from "@/pages/sources";
 import Onboarding from "@/pages/onboarding";
 
 function Router() {
@@ -41,6 +42,7 @@ function Router() {
           <Route path="/feed" component={Feed} />
           <Route path="/saved" component={SavedArticles} />
           <Route path="/drafts" component={Drafts} />
+          <Route path="/sources" component={Sources} />
           <Route path="/onboarding" component={Onboarding} />
         </>
       )}

@@ -1,6 +1,7 @@
 import { sql, relations } from "drizzle-orm";
 import {
   index,
+  uniqueIndex,
   jsonb,
   pgTable,
   timestamp,
@@ -43,8 +44,22 @@ export const sources = pgTable("sources", {
   type: varchar("type", { enum: ["rss", "api"] }).notNull(),
   isActive: boolean("is_active").default(true),
   trustScore: integer("trust_score").default(5), // 1-10 scale
+  isSystemSource: boolean("is_system_source").default(true), // system vs user-owned
+  ownerId: varchar("owner_id").references(() => users.id), // null for system sources
   createdAt: timestamp("created_at").defaultNow(),
 });
+
+export const userSourcePreferences = pgTable("user_source_preferences", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  sourceId: varchar("source_id").references(() => sources.id).notNull(),
+  isEnabled: boolean("is_enabled").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  // Unique constraint to prevent duplicate preferences for the same user-source pair
+  uniqueIndex("unique_user_source").on(table.userId, table.sourceId)
+]);
 
 export const userPreferences = pgTable("user_preferences", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -128,6 +143,8 @@ export const roundups = pgTable("roundups", {
 // Relations
 export const usersRelations = relations(users, ({ many }) => ({
   preferences: many(userPreferences),
+  sourcePreferences: many(userSourcePreferences),
+  ownedSources: many(sources),
   actions: many(userArticleActions),
   elaborations: many(elaborations),
   qnaResponses: many(qnaResponses),
@@ -135,8 +152,24 @@ export const usersRelations = relations(users, ({ many }) => ({
   roundups: many(roundups),
 }));
 
-export const sourcesRelations = relations(sources, ({ many }) => ({
+export const sourcesRelations = relations(sources, ({ one, many }) => ({
+  owner: one(users, {
+    fields: [sources.ownerId],
+    references: [users.id],
+  }),
   articles: many(articles),
+  userPreferences: many(userSourcePreferences),
+}));
+
+export const userSourcePreferencesRelations = relations(userSourcePreferences, ({ one }) => ({
+  user: one(users, {
+    fields: [userSourcePreferences.userId],
+    references: [users.id],
+  }),
+  source: one(sources, {
+    fields: [userSourcePreferences.sourceId],
+    references: [sources.id],
+  }),
 }));
 
 export const articlesRelations = relations(articles, ({ one, many }) => ({
@@ -173,6 +206,8 @@ export type UpsertUser = typeof users.$inferInsert;
 export type User = typeof users.$inferSelect;
 export type InsertSource = typeof sources.$inferInsert;
 export type Source = typeof sources.$inferSelect;
+export type InsertUserSourcePreferences = typeof userSourcePreferences.$inferInsert;
+export type UserSourcePreferences = typeof userSourcePreferences.$inferSelect;
 export type InsertUserPreferences = typeof userPreferences.$inferInsert;
 export type UserPreferences = typeof userPreferences.$inferSelect;
 export type InsertArticle = typeof articles.$inferInsert;
@@ -190,6 +225,7 @@ export type Roundup = typeof roundups.$inferSelect;
 
 // Zod schemas
 export const insertSourceSchema = createInsertSchema(sources).omit({ id: true, createdAt: true });
+export const insertUserSourcePreferencesSchema = createInsertSchema(userSourcePreferences).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertUserPreferencesSchema = createInsertSchema(userPreferences).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertArticleSchema = createInsertSchema(articles).omit({ id: true, fetchedAt: true });
 export const insertUserArticleActionSchema = createInsertSchema(userArticleActions).omit({ id: true, createdAt: true });

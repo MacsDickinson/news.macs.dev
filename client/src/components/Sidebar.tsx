@@ -45,6 +45,12 @@ export function Sidebar() {
       active: location === "/drafts",
     },
     {
+      href: "/sources",
+      label: "Sources",
+      icon: "fas fa-rss",
+      active: location === "/sources",
+    },
+    {
       href: "#",
       label: "Weekly Roundup",
       icon: "fas fa-calendar-week",

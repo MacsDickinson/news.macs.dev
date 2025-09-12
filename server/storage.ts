@@ -3,6 +3,7 @@ import {
   sources,
   articles,
   userPreferences,
+  userSourcePreferences,
   userArticleActions,
   elaborations,
   qnaResponses,
@@ -12,6 +13,8 @@ import {
   type UpsertUser,
   type Source,
   type InsertSource,
+  type UserSourcePreferences,
+  type InsertUserSourcePreferences,
   type Article,
   type InsertArticle,
   type UserPreferences,
@@ -28,17 +31,26 @@ import {
   type InsertRoundup,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, desc, and, inArray, sql } from "drizzle-orm";
+import { eq, desc, and, or, inArray, sql } from "drizzle-orm";
 
 export interface IStorage {
   // User operations (mandatory for Replit Auth)
   getUser(id: string): Promise<User | undefined>;
   upsertUser(user: UpsertUser): Promise<User>;
 
-  // Source operations
-  getSources(): Promise<Source[]>;
-  getActiveSources(): Promise<Source[]>;
-  createSource(source: InsertSource): Promise<Source>;
+  // Source operations (system-wide)
+  getAllSources(): Promise<Source[]>;
+  getSystemSources(): Promise<Source[]>;
+  createSystemSource(source: InsertSource): Promise<Source>;
+
+  // User source preferences
+  getUserSources(userId: string): Promise<(Source & { isEnabled: boolean })[]>;
+  getUserSourcePreference(userId: string, sourceId: string): Promise<UserSourcePreferences | undefined>;
+  setUserSourcePreference(preferences: InsertUserSourcePreferences): Promise<UserSourcePreferences>;
+  getUserOwnedSources(userId: string): Promise<Source[]>;
+  createUserSource(userId: string, source: InsertSource): Promise<Source>;
+  updateUserSource(userId: string, sourceId: string, updates: Partial<InsertSource>): Promise<Source>;
+  deleteUserSource(userId: string, sourceId: string): Promise<void>;
 
   // Article operations
   getArticles(limit?: number, offset?: number): Promise<Article[]>;
@@ -96,18 +108,135 @@ export class DatabaseStorage implements IStorage {
     return user;
   }
 
-  // Source operations
-  async getSources(): Promise<Source[]> {
+  // Source operations (system-wide)
+  async getAllSources(): Promise<Source[]> {
     return await db.select().from(sources).orderBy(sources.name);
   }
 
-  async getActiveSources(): Promise<Source[]> {
-    return await db.select().from(sources).where(eq(sources.isActive, true)).orderBy(sources.name);
+  async getSystemSources(): Promise<Source[]> {
+    return await db.select().from(sources).where(eq(sources.isSystemSource, true)).orderBy(sources.name);
   }
 
-  async createSource(source: InsertSource): Promise<Source> {
-    const [newSource] = await db.insert(sources).values(source).returning();
+  async createSystemSource(source: InsertSource): Promise<Source> {
+    const [newSource] = await db.insert(sources).values({
+      ...source,
+      isSystemSource: true,
+      ownerId: null,
+    }).returning();
     return newSource;
+  }
+
+  // User source preferences
+  async getUserSources(userId: string): Promise<(Source & { isEnabled: boolean })[]> {
+    const result = await db
+      .select({
+        id: sources.id,
+        name: sources.name,
+        url: sources.url,
+        type: sources.type,
+        isActive: sources.isActive,
+        trustScore: sources.trustScore,
+        isSystemSource: sources.isSystemSource,
+        ownerId: sources.ownerId,
+        createdAt: sources.createdAt,
+        isEnabled: sql<boolean>`COALESCE(${userSourcePreferences.isEnabled}, true)`,
+      })
+      .from(sources)
+      .leftJoin(
+        userSourcePreferences,
+        and(
+          eq(userSourcePreferences.sourceId, sources.id),
+          eq(userSourcePreferences.userId, userId)
+        )
+      )
+      .where(and(
+        eq(sources.isActive, true),
+        // Only show system sources OR sources owned by this user
+        or(
+          eq(sources.isSystemSource, true),
+          eq(sources.ownerId, userId)
+        )
+      ))
+      .orderBy(sources.name);
+    
+    return result;
+  }
+
+  async getUserSourcePreference(userId: string, sourceId: string): Promise<UserSourcePreferences | undefined> {
+    const [preference] = await db
+      .select()
+      .from(userSourcePreferences)
+      .where(
+        and(
+          eq(userSourcePreferences.userId, userId),
+          eq(userSourcePreferences.sourceId, sourceId)
+        )
+      );
+    return preference;
+  }
+
+  async setUserSourcePreference(preferences: InsertUserSourcePreferences): Promise<UserSourcePreferences> {
+    const [result] = await db
+      .insert(userSourcePreferences)
+      .values(preferences)
+      .onConflictDoUpdate({
+        target: [userSourcePreferences.userId, userSourcePreferences.sourceId],
+        set: {
+          isEnabled: preferences.isEnabled,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return result;
+  }
+
+  async getUserOwnedSources(userId: string): Promise<Source[]> {
+    return await db
+      .select()
+      .from(sources)
+      .where(
+        and(
+          eq(sources.ownerId, userId),
+          eq(sources.isSystemSource, false)
+        )
+      )
+      .orderBy(sources.name);
+  }
+
+  async createUserSource(userId: string, source: InsertSource): Promise<Source> {
+    const [newSource] = await db.insert(sources).values({
+      ...source,
+      ownerId: userId,
+      isSystemSource: false,
+    }).returning();
+    return newSource;
+  }
+
+  async updateUserSource(userId: string, sourceId: string, updates: Partial<InsertSource>): Promise<Source> {
+    const [updatedSource] = await db
+      .update(sources)
+      .set(updates)
+      .where(
+        and(
+          eq(sources.id, sourceId),
+          eq(sources.ownerId, userId),
+          eq(sources.isSystemSource, false)
+        )
+      )
+      .returning();
+    return updatedSource;
+  }
+
+  async deleteUserSource(userId: string, sourceId: string): Promise<void> {
+    await db
+      .delete(sources)
+      .where(
+        and(
+          eq(sources.id, sourceId),
+          eq(sources.ownerId, userId),
+          eq(sources.isSystemSource, false)
+        )
+      );
   }
 
   // Article operations

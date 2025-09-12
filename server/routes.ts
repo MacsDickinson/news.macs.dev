@@ -4,7 +4,7 @@ import { storage } from "./storage";
 import { setupAuth, isAuthenticated } from "./replitAuth";
 import { openaiService } from "./services/openai";
 import { newsService } from "./services/newsService";
-import { insertUserPreferencesSchema, insertUserArticleActionSchema, insertQnaResponseSchema } from "@shared/schema";
+import { insertUserPreferencesSchema, insertUserArticleActionSchema, insertQnaResponseSchema, insertSourceSchema, insertUserSourcePreferencesSchema } from "@shared/schema";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -297,14 +297,120 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Sources management
+  // User-scoped source management
   app.get('/api/sources', isAuthenticated, async (req: any, res) => {
     try {
-      const sources = await storage.getSources();
+      const userId = req.user.claims.sub;
+      const sources = await storage.getUserSources(userId);
       res.json(sources);
     } catch (error) {
-      console.error("Error fetching sources:", error);
+      console.error("Error fetching user sources:", error);
       res.status(500).json({ message: "Failed to fetch sources" });
+    }
+  });
+
+  // Get system sources (for admin/reference)
+  app.get('/api/system-sources', isAuthenticated, async (req: any, res) => {
+    try {
+      const sources = await storage.getSystemSources();
+      res.json(sources);
+    } catch (error) {
+      console.error("Error fetching system sources:", error);
+      res.status(500).json({ message: "Failed to fetch system sources" });
+    }
+  });
+
+  // Create user-owned custom source
+  app.post('/api/sources', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const sourceData = insertSourceSchema.omit({ isSystemSource: true, ownerId: true }).parse(req.body);
+      const newSource = await storage.createUserSource(userId, sourceData);
+      res.json(newSource);
+    } catch (error) {
+      console.error("Error creating user source:", error);
+      res.status(500).json({ message: "Failed to create source" });
+    }
+  });
+
+  // Get user's owned sources
+  app.get('/api/my-sources', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const sources = await storage.getUserOwnedSources(userId);
+      res.json(sources);
+    } catch (error) {
+      console.error("Error fetching user owned sources:", error);
+      res.status(500).json({ message: "Failed to fetch owned sources" });
+    }
+  });
+
+  // Update user-owned source
+  app.put('/api/sources/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { id } = req.params;
+      const updates = insertSourceSchema.omit({ isSystemSource: true, ownerId: true }).partial().parse(req.body);
+      const updatedSource = await storage.updateUserSource(userId, id, updates);
+      res.json(updatedSource);
+    } catch (error) {
+      console.error("Error updating user source:", error);
+      res.status(500).json({ message: "Failed to update source" });
+    }
+  });
+
+  // Delete user-owned source
+  app.delete('/api/sources/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { id } = req.params;
+      await storage.deleteUserSource(userId, id);
+      res.json({ message: "Source deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting user source:", error);
+      res.status(500).json({ message: "Failed to delete source" });
+    }
+  });
+
+  // Set user source preference (enable/disable source for user's feed)
+  app.patch('/api/sources/:id/preference', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { id } = req.params;
+      const { isEnabled } = req.body;
+      
+      // Security check: Verify user has access to this source
+      // Get all sources accessible to this user (system sources + their own)
+      const userSources = await storage.getUserSources(userId);
+      const hasAccess = userSources.some(source => source.id === id);
+      
+      if (!hasAccess) {
+        return res.status(403).json({ message: "Access denied: You don't have permission to modify preferences for this source" });
+      }
+      
+      const preference = await storage.setUserSourcePreference({
+        userId,
+        sourceId: id,
+        isEnabled: Boolean(isEnabled),
+      });
+      
+      res.json(preference);
+    } catch (error) {
+      console.error("Error setting source preference:", error);
+      res.status(500).json({ message: "Failed to set source preference" });
+    }
+  });
+
+  // Admin endpoint to create system sources (for admin/system use only)
+  app.post('/api/admin/system-sources', isAuthenticated, async (req: any, res) => {
+    try {
+      // TODO: Add admin authorization check
+      const sourceData = insertSourceSchema.parse(req.body);
+      const newSource = await storage.createSystemSource(sourceData);
+      res.json(newSource);
+    } catch (error) {
+      console.error("Error creating system source:", error);
+      res.status(500).json({ message: "Failed to create system source" });
     }
   });
 
