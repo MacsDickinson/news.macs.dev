@@ -100,6 +100,7 @@ export default function Home() {
                 <Button 
                   variant="ghost" 
                   className="w-full justify-start p-0"
+                  onClick={() => setLocation("/weekly-roundup")}
                   data-testid="button-generate-roundup"
                 >
                   Generate →
@@ -158,6 +159,7 @@ export default function Home() {
                 <Button 
                   variant="outline" 
                   className="w-full justify-start"
+                  onClick={() => setLocation("/weekly-roundup")}
                   data-testid="button-weekly-roundup"
                 >
                   <i className="fas fa-calendar-week mr-2"></i>

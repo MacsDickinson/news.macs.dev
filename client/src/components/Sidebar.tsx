@@ -51,10 +51,10 @@ export function Sidebar() {
       active: location === "/sources",
     },
     {
-      href: "#",
+      href: "/weekly-roundup",
       label: "Weekly Roundup",
       icon: "fas fa-calendar-week",
-      active: false,
+      active: location === "/weekly-roundup",
     },
     {
       href: "#",

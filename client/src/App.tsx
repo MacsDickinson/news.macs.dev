@@ -12,6 +12,7 @@ import Feed from "@/pages/feed";
 import SavedArticles from "@/pages/saved-articles";
 import Drafts from "@/pages/drafts";
 import Sources from "@/pages/sources";
+import { WeeklyRoundup } from "@/pages/weekly-roundup";
 import Onboarding from "@/pages/onboarding";
 
 function Router() {
@@ -43,6 +44,7 @@ function Router() {
           <Route path="/saved" component={SavedArticles} />
           <Route path="/drafts" component={Drafts} />
           <Route path="/sources" component={Sources} />
+          <Route path="/weekly-roundup" component={WeeklyRoundup} />
           <Route path="/onboarding" component={Onboarding} />
         </>
       )}

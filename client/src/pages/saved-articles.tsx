@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useLocation } from "wouter";
 import { Sidebar } from "@/components/Sidebar";
 import { NewsCard } from "@/components/NewsCard";
 import { Button } from "@/components/ui/button";
@@ -6,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useAuth } from "@/hooks/useAuth";
 
 export default function SavedArticles() {
+  const [, setLocation] = useLocation();
   const { user } = useAuth();
 
   const { data: savedArticles = [], isLoading } = useQuery({
@@ -41,7 +43,10 @@ export default function SavedArticles() {
               </p>
             </div>
             <div className="flex items-center space-x-3">
-              <Button data-testid="button-generate-roundup">
+              <Button 
+                onClick={() => setLocation("/weekly-roundup")}
+                data-testid="button-generate-roundup"
+              >
                 <i className="fas fa-calendar-week mr-2"></i>
                 Generate Roundup
               </Button>

@@ -297,6 +297,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // GET user's roundup history
+  app.get('/api/roundups', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const roundups = await storage.getUserRoundups(userId);
+      res.json(roundups);
+    } catch (error) {
+      console.error("Error fetching roundups:", error);
+      res.status(500).json({ message: "Failed to fetch roundups" });
+    }
+  });
+
   // User-scoped source management
   app.get('/api/sources', isAuthenticated, async (req: any, res) => {
     try {
